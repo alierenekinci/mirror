@@ -1,0 +1,8 @@
+node_modules
+dist
+*.log
+.DS_Store
+# Kişisel Instagram verilerini yanlışlıkla commit etme
+*.zip
+instagram-*/
+connections/

@@ -1,0 +1,12 @@
+services:
+  insta-takip:
+    build: .
+    image: insta-takip:latest
+    ports:
+      - "8080:80"
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx
+      - /var/run
+      - /tmp
+    restart: unless-stopped
