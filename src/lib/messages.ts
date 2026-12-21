@@ -1,6 +1,6 @@
 import type { Conversation, MessageStats } from "./types";
 import { parseExportDate } from "./dates";
-import { fixMojibake, recordDateText, records, text } from "./html";
+import { fixMojibake, parseDoc, recordDateText, records, text } from "./html";
 
 /** messages/inbox/<konuşma>/message_N.(html|json) → konuşma kimliği */
 export function conversationIdOf(path: string): string | undefined {
@@ -13,7 +13,7 @@ export interface RawMessage { sender: string; timestamp?: number }
 export interface RawConversation { id: string; title?: string; participants: Set<string>; messages: RawMessage[] }
 
 export function parseMessageHtml(html: string): { title?: string; messages: RawMessage[] } {
-  const doc = new DOMParser().parseFromString(html, "text/html");
+  const doc = parseDoc(html);
   const title = text(doc.querySelector("header h1, h1")) || undefined;
   const messages: RawMessage[] = [];
   for (const box of records(doc)) {

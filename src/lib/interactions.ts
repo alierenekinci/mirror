@@ -1,7 +1,7 @@
 import type { AccountInteractions, InteractionEvent, InteractionKind, Interactions } from "./types";
 import { parseExportDate } from "./dates";
 import {
-  OWNER_LABEL_RE, USERNAME_RE, fixMojibake, labelValues, recordDateText, records, text, usernameFromHref, usernameFromStoryHref,
+  OWNER_LABEL_RE, USERNAME_RE, fixMojibake, labelValues, parseDoc, recordDateText, records, text, usernameFromHref, usernameFromStoryHref,
 } from "./html";
 
 /** Yol → etkileşim türü. Yalnızca your_instagram_activity altındaki dosyalar. */
@@ -23,7 +23,7 @@ export function interactionKindOf(path: string): InteractionKind | undefined {
 
 /** HTML etkileşim dosyası → kime ve ne zaman. Yorum/mesaj metni okunmaz. */
 export function parseInteractionHtml(html: string, kind: InteractionKind): InteractionEvent[] {
-  const doc = new DOMParser().parseFromString(html, "text/html");
+  const doc = parseDoc(html);
   const out: InteractionEvent[] = [];
   for (const box of records(doc)) {
     let username: string | undefined;

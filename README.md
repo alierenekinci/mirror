@@ -1,4 +1,6 @@
-# instaa
+# mirror
+
+**https://mirror.alierenekinci.com**
 
 Instagram'dan indirdiğin veri dosyasını (ZIP) yükle; **takipçilerini, takip ettiklerini, seni geri takip etmeyenleri, hayranlarını ve karşılıklı takipleri** anında gör.
 
@@ -33,7 +35,7 @@ Instagram'dan indirdiğin veri dosyasını (ZIP) yükle; **takipçilerini, takip
 ## Gizlilik nasıl garanti ediliyor?
 
 - ZIP, [zip.js](https://gildas-lormeau.github.io/zip.js/) ile tarayıcıda açılır; HTML'ler tarayıcının `DOMParser`'ı ile ayrıştırılır.
-- Docker imajındaki nginx, `Content-Security-Policy: connect-src 'none'` başlığı gönderir: sayfa **hiçbir sunucuya** (kendi sunucusu dahil) `fetch`/XHR isteği atamaz.
+- Derlenen sayfaya `Content-Security-Policy: connect-src 'none'` kuralı gömülüdür (Docker'daki nginx ayrıca başlık olarak da gönderir): sayfa **hiçbir sunucuya** (kendi sunucusu dahil) `fetch`/XHR isteği atamaz. Bu sayede GitHub Pages gibi başlık ayarlanamayan yerlerde de koruma sürer.
 - nginx erişim günlüğü kapalıdır, istek gövdesi 1 KB ile sınırlıdır; sunucu yalnızca statik dosya servis eder.
 - `localStorage`'da sadece tema tercihi tutulur.
 
@@ -57,9 +59,19 @@ docker compose up -d --build
 veya
 
 ```bash
-docker build -t instaa .
-docker run -d -p 8080:80 instaa
+docker build -t mirror .
+docker run -d -p 8080:80 mirror
 ```
+
+### GitHub Pages
+
+`main` dalına her push'ta `.github/workflows/pages.yml` siteyi derleyip yayınlar. Bir kez yapılacaklar:
+
+1. Repo **Settings → Pages → Build and deployment → Source: GitHub Actions**
+2. Özel alan adı için DNS'te: `mirror` → `CNAME` → `alierenekinci.github.io` (alan adı `public/CNAME` dosyasında)
+3. Settings → Pages'te alan adı doğrulandıktan sonra **Enforce HTTPS**'i işaretle
+
+Kendi alan adın yoksa `public/CNAME` dosyasını sil; site `kullanici.github.io/repo/` altında da çalışır (göreli yollar).
 
 ### Geliştirme
 

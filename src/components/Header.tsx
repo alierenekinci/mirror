@@ -36,9 +36,9 @@ export default function Header({ onHome }: { onHome?: () => void }) {
   return (
     <header className="sticky top-0 z-40 border-b border-border/60 bg-background/75 backdrop-blur-xl backdrop-saturate-150">
       <div className="mx-auto flex h-14 max-w-5xl items-center gap-2 px-5">
-        <button onClick={onHome} className="flex items-center gap-2 text-[17px] font-semibold tracking-[-0.02em]" aria-label="instaa ana sayfa">
-          <img src="/favicon.svg" alt="" className="size-7" />
-          instaa
+        <button onClick={onHome} className="flex items-center gap-2 text-[17px] font-semibold tracking-[-0.02em]" aria-label="mirror ana sayfa">
+          <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="size-7" />
+          mirror
         </button>
         <div className="flex-1" />
         <span
@@ -48,7 +48,7 @@ export default function Header({ onHome }: { onHome?: () => void }) {
           <ShieldCheck className="size-4 text-success" /> Cihazında işlenir
         </span>
         <Button variant="ghost" size="icon-sm" asChild>
-          <a href="https://github.com/alierenekinci/instaa" target="_blank" rel="noreferrer noopener" aria-label="GitHub">
+          <a href="https://github.com/alierenekinci/mirror" target="_blank" rel="noreferrer noopener" aria-label="GitHub">
             <GithubIcon />
           </a>
         </Button>

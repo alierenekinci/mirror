@@ -1,6 +1,6 @@
 import type { Account, ListKey, Lists } from "./types";
 import { parseExportDate } from "./dates";
-import { USERNAME_RE, OWNER_LABEL_RE, labelValues, recordDateText, records, text, usernameFromHref } from "./html";
+import { USERNAME_RE, OWNER_LABEL_RE, parseDoc, labelValues, recordDateText, records, text, usernameFromHref } from "./html";
 
 /** Dosya adı (uzantısız) → liste eşlemesi. */
 const FILE_RULES: Array<[RegExp, ListKey]> = [
@@ -40,7 +40,7 @@ function account(username: string, name: string | undefined, dateText: string | 
 
 /** Instagram/Threads HTML takip listesinden hesapları çıkarır (bağlantılı ve tablolu şablonlar). */
 export function parseFollowHtml(html: string, threads = false): Account[] {
-  const doc = new DOMParser().parseFromString(html, "text/html");
+  const doc = parseDoc(html);
   const out: Account[] = [];
 
   for (const box of records(doc)) {

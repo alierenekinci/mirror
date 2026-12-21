@@ -23,10 +23,10 @@ jobs:
     needs: build
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t instaa .
+      - run: docker build -t mirror .
       - name: Smoke test
         run: |
-          docker run -d --name it -p 8080:80 instaa
+          docker run -d --name it -p 8080:80 mirror
           sleep 3
-          curl -fsS http://localhost:8080/ | grep -q "instaa"
+          curl -fsS http://localhost:8080/ | grep -q "mirror"
           curl -fsSI http://localhost:8080/ | grep -qi "connect-src 'none'"

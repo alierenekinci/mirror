@@ -98,3 +98,11 @@ export function fixMojibake(s: string): string {
     return s;
   }
 }
+
+/**
+ * HTML'i ayrıştırır. Instagram dosyalarındaki <base href> etiketi atılır: işe yaramaz ve
+ * sayfanın CSP'sindeki base-uri 'none' kuralına takılıp konsolu kirletir.
+ */
+export function parseDoc(html: string): Document {
+  return new DOMParser().parseFromString(html.replace(/<base\b[^>]*>/gi, ""), "text/html");
+}

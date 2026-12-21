@@ -1,7 +1,7 @@
 services:
-  instaa:
+  mirror:
     build: .
-    image: instaa:latest
+    image: mirror:latest
     ports:
       - "8080:80"
     read_only: true
