@@ -1,50 +1,43 @@
-import { useState } from "react";
-import { EyeOff, Lock, ServerOff } from "lucide-react";
-import Header from "./components/Header";
-import Dropzone from "./components/Dropzone";
-import Dashboard from "./components/Dashboard";
-import { parseFiles } from "./lib/parser";
-import type { ParsedExport } from "./lib/types";
+import { Suspense, lazy, useMemo, useState } from "react";
 
-function hasData(p: ParsedExport) {
-  return Object.keys(p.lists).length > 0;
-}
+// Grafikli bölümler ayrı paket olarak, ilk açılışta yüklenmez.
+const InteractionsSection = lazy(() => import("@/components/InteractionsSection"));
+const MessagesSection = lazy(() => import("@/components/MessagesSection"));
+import { AtSign, Heart, MessageCircle, RotateCcw, Users } from "lucide-react";
+import Header from "@/components/Header";
+import Welcome from "@/components/Welcome";
+import FollowSection from "@/components/FollowSection";
+
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Progress } from "@/components/ui/progress";
+import { Button } from "@/components/ui/button";
+import { parseFiles } from "@/lib/parser";
+import type { Lists, ParsedExport } from "@/lib/types";
+import { fmt } from "@/lib/utils";
+
+const hasLists = (l: Lists) => Object.values(l).some((v) => v?.length);
+const hasData = (p: ParsedExport) => hasLists(p.lists) || hasLists(p.threads) || !!p.interactions || !!p.messages;
 
 const NO_DATA =
-  "Takipçi / takip edilen dosyası bulunamadı. ZIP içinde connections/followers_and_following klasörü olmalı.";
+  "Bu dosyada takip, etkileşim ya da mesaj verisi bulunamadı. Instagram’ın “Bilgilerini indir” ile oluşturduğu ZIP dosyasını yüklediğinden emin ol.";
 
 export default function App() {
   const [data, setData] = useState<ParsedExport | null>(null);
-  const [older, setOlder] = useState<ParsedExport | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [comparing, setComparing] = useState(false);
+  const [older, setOlder] = useState<Lists | null>(null);
+  const [progress, setProgress] = useState<{ label: string; pct: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function load(files: File[]) {
-    setBusy(true);
+  async function run(files: File[], onDone: (p: ParsedExport) => void) {
     setError(null);
+    setProgress({ label: "Dosya açılıyor", pct: 0 });
     try {
-      const parsed = await parseFiles(files);
+      const parsed = await parseFiles(files, (label, done, total) => setProgress({ label, pct: (done / total) * 100 }));
       if (!hasData(parsed)) setError(NO_DATA);
-      else setData(parsed);
+      else onDone(parsed);
     } catch (e) {
       setError(`Dosya okunamadı: ${(e as Error).message}`);
     } finally {
-      setBusy(false);
-    }
-  }
-
-  async function loadOlder(files: File[]) {
-    setComparing(true);
-    setError(null);
-    try {
-      const parsed = await parseFiles(files);
-      if (!hasData(parsed)) setError(NO_DATA);
-      else setOlder(parsed);
-    } catch (e) {
-      setError(`Dosya okunamadı: ${(e as Error).message}`);
-    } finally {
-      setComparing(false);
+      setProgress(null);
     }
   }
 
@@ -55,89 +48,132 @@ export default function App() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-base-200/30">
-      <Header onReset={reset} />
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
+    <div className="flex min-h-screen flex-col">
+      <Header onHome={reset} />
+      <main className="mx-auto w-full max-w-5xl flex-1 px-5 py-8">
         {error && (
-          <div role="alert" className="alert alert-error alert-soft mb-6">
+          <div role="alert" className="mb-6 flex items-start justify-between gap-3 rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
             <span>{error}</span>
-            <button className="btn btn-ghost btn-xs" onClick={() => setError(null)}>
+            <button className="font-medium" onClick={() => setError(null)}>
               Kapat
             </button>
           </div>
         )}
-
-        {data ? (
+        {progress ? (
+          <Loading {...progress} />
+        ) : data ? (
           <Dashboard
             data={data}
             older={older}
-            onCompare={loadOlder}
+            onCompare={(f) => run(f, (p) => setOlder(p.lists))}
             clearCompare={() => setOlder(null)}
-            comparing={comparing}
             onReset={reset}
           />
         ) : (
-          <Welcome busy={busy} onFiles={load} />
+          <Welcome onFiles={(f) => run(f, setData)} />
         )}
       </main>
-      <footer className="footer footer-center p-6 text-xs opacity-60">
-        <p>
-          Açık kaynak · Instagram ile bağlantılı değildir · Verilerin cihazından hiçbir yere gönderilmez.
-        </p>
+      <footer className="border-t border-border/60 py-6 text-center text-xs text-muted-foreground">
+        Açık kaynak · Instagram veya Meta ile bağlantılı değildir · Verilerin cihazından çıkmaz.
       </footer>
     </div>
   );
 }
 
-function Welcome({ busy, onFiles }: { busy: boolean; onFiles: (f: File[]) => void }) {
+function Loading({ label, pct }: { label: string; pct: number }) {
   return (
-    <div className="flex flex-col gap-10">
-      <section className="mx-auto max-w-2xl text-center">
-        <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">
-          Seni kim <span className="ig-text">geri takip etmiyor?</span>
-        </h1>
-        <p className="mt-4 text-lg opacity-75">
-          Instagram'dan indirdiğin veri dosyasını yükle; takipçilerini, takip ettiklerini ve seni geri takip
-          etmeyenleri anında gör. Şifre yok, giriş yok, sunucu yok.
-        </p>
-      </section>
-
-      <section className="mx-auto w-full max-w-3xl">
-        <Dropzone onFiles={onFiles} busy={busy} />
-      </section>
-
-      <section className="grid gap-4 sm:grid-cols-3">
-        {[
-          { icon: <ServerOff className="size-6" />, t: "Sunucuya yükleme yok", d: "Dosyalar tarayıcında açılır ve işlenir; uygulamanın bir arka ucu bile yok." },
-          { icon: <Lock className="size-6" />, t: "Şifren gerekmez", d: "Instagram hesabına giriş yapmaz, API kullanmaz. Hesabın risk altında değil." },
-          { icon: <EyeOff className="size-6" />, t: "Hiçbir şey kaydedilmez", d: "Veriler sadece sekmenin belleğinde durur; sekmeyi kapatınca kaybolur." },
-        ].map((f) => (
-          <div key={f.t} className="card border border-base-300 bg-base-100">
-            <div className="card-body p-5">
-              <div className="text-primary">{f.icon}</div>
-              <h3 className="font-semibold">{f.t}</h3>
-              <p className="text-sm opacity-70">{f.d}</p>
-            </div>
-          </div>
-        ))}
-      </section>
-
-      <section className="card border border-base-300 bg-base-100">
-        <div className="card-body">
-          <h2 className="card-title">Verilerini Instagram'dan nasıl indirirsin?</h2>
-          <ul className="steps steps-vertical">
-            <li className="step step-primary">Instagram → Ayarlar → <b>Hesaplar Merkezi</b>'ni aç.</li>
-            <li className="step step-primary"><b>Bilgilerin ve izinlerin</b> → <b>Bilgilerini indir</b>'e gir.</li>
-            <li className="step step-primary">
-              <b>Bilgilerinin bir kısmı</b>'nı seç ve sadece <b>Takipçiler ve takip edilenler</b>'i işaretle.
-            </li>
-            <li className="step step-primary">
-              <b>Cihaza indir</b> → Tarih aralığı: <b>Tüm zamanlar</b>, Biçim: <b>HTML</b> veya <b>JSON</b>.
-            </li>
-            <li className="step step-primary">Hazır olduğunda gelen e-postadaki ZIP'i indir ve yukarıya bırak.</li>
-          </ul>
-        </div>
-      </section>
+    <div className="mx-auto flex max-w-sm flex-col items-center gap-4 py-32 text-center">
+      <div className="size-10 animate-spin rounded-full border-[3px] border-secondary border-t-primary" />
+      <div>
+        <p className="text-lg font-semibold tracking-tight">Verilerin işleniyor</p>
+        <p className="text-[15px] text-muted-foreground">{label}…</p>
+      </div>
+      <Progress value={pct} className="w-56" />
     </div>
+  );
+}
+
+function SectionLoading() {
+  return <div className="mx-auto my-24 size-8 animate-spin rounded-full border-[3px] border-secondary border-t-primary" />;
+}
+
+function Dashboard({
+  data,
+  older,
+  onCompare,
+  clearCompare,
+  onReset,
+}: {
+  data: ParsedExport;
+  older: Lists | null;
+  onCompare: (f: File[]) => void;
+  clearCompare: () => void;
+  onReset: () => void;
+}) {
+  const interactionMap = useMemo(
+    () => (data.interactions ? new Map(data.interactions.accounts.map((a) => [a.username.toLowerCase(), a])) : undefined),
+    [data.interactions],
+  );
+  const sections = [
+    { id: "follow", label: "Takip", icon: Users, show: hasLists(data.lists) },
+    { id: "interactions", label: "Etkileşim", icon: Heart, show: !!data.interactions },
+    { id: "messages", label: "Mesajlar", icon: MessageCircle, show: !!data.messages },
+    { id: "threads", label: "Threads", icon: AtSign, show: hasLists(data.threads) },
+  ].filter((s) => s.show);
+
+  return (
+    <Tabs defaultValue={sections[0]?.id} className="gap-8">
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-[15px] text-muted-foreground">Merhaba</p>
+            <h1 className="text-4xl font-semibold tracking-[-0.03em] sm:text-5xl">
+              {data.owner ? `@${data.owner}` : "Analizin hazır"}
+            </h1>
+            <p className="mt-2 text-[15px] text-muted-foreground">
+              {fmt(data.files.length)} dosya cihazında işlendi. Sekmeyi kapatınca her şey silinir.
+            </p>
+          </div>
+          <Button variant="secondary" onClick={onReset}>
+            <RotateCcw /> Yeni dosya
+          </Button>
+        </div>
+        {sections.length > 1 && (
+          <TabsList className="w-full sm:w-fit">
+            {sections.map((s) => (
+              <TabsTrigger key={s.id} value={s.id} className="flex-1 px-2 sm:flex-none sm:px-4">
+                <s.icon /> {s.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        )}
+      </div>
+
+      <TabsContent value="follow">
+        <FollowSection
+          lists={data.lists}
+          app="instagram"
+          interactions={interactionMap}
+          compare={{ older, onCompare, clearCompare }}
+        />
+      </TabsContent>
+      {data.interactions && (
+        <TabsContent value="interactions">
+          <Suspense fallback={<SectionLoading />}>
+            <InteractionsSection interactions={data.interactions} lists={data.lists} />
+          </Suspense>
+        </TabsContent>
+      )}
+      {data.messages && (
+        <TabsContent value="messages">
+          <Suspense fallback={<SectionLoading />}>
+            <MessagesSection stats={data.messages} />
+          </Suspense>
+        </TabsContent>
+      )}
+      <TabsContent value="threads">
+        <FollowSection lists={data.threads} app="threads" />
+      </TabsContent>
+    </Tabs>
   );
 }

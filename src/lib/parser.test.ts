@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { classifyFile, parseHtml, parseJson } from "./parser";
+import { classifyFile } from "./parser";
+import { parseFollowHtml as parseHtml, parseFollowJson as parseJson } from "./follow";
 import { parseExportDate } from "./dates";
 import { analyze } from "./analysis";
 
@@ -62,5 +63,21 @@ describe("parseExportDate", () => {
     expect(new Date(parseExportDate("Ara 21, 2024 2:18 öö")!).getMonth()).toBe(11);
     expect(new Date(parseExportDate("21 Ağu 2024 14:18")!).getMonth()).toBe(7);
     expect(new Date(parseExportDate("Mar 3, 2024, 12:05 AM")!).getHours()).toBe(0);
+  });
+});
+
+describe("tablolu şablon ve Threads", () => {
+  it("blocked_profiles / pending_follow_requests tablosunu okur", () => {
+    const row = (name: string, user: string, date: string) =>
+      `<div class="pam"><div class="_a6-p"><div class="pam"><div class="_a6-p"><table><tr><td class="_a6_q">Ad</td><td class="_a6_r">${name}</td></tr><tr><td class="_a6_q">Kullanıcı adı</td><td class="_a6_r">${user}</td></tr></table></div></div></div><div class="_a6-o">${date}</div></div>`;
+    const html = `<html><body><main class="_a706">${row("Deniz Örnek", "deniz.ornek", "Eyl 21, 2026 12:27 pm")}${row("x", "kaan_99", "Ara 20, 2026 3:15 pm")}</main></body></html>`;
+    const r = parseHtml(html);
+    expect(r.map((a) => a.username)).toEqual(["deniz.ornek", "kaan_99"]);
+    expect(r[0].name).toBe("Deniz Örnek");
+    expect(new Date(r[0].timestamp!).getMonth()).toBe(8);
+  });
+  it("Threads klasörünü ve gelen istekleri doğru sınıflar", () => {
+    expect(classifyFile("your_instagram_activity/threads/followers.html")).toBeUndefined();
+    expect(classifyFile("connections/followers_and_following/follow_requests_you've_received.html")).toBe("receivedRequests");
   });
 });

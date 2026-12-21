@@ -1,175 +1,154 @@
-import JSZip from "jszip";
-import type { Account, ListKey, Lists, ParsedExport } from "./types";
-import { parseExportDate } from "./dates";
+import { BlobReader, TextWriter, ZipReader, configure } from "@zip.js/zip.js";
+import type { InteractionEvent, InteractionKind, ListKey, Lists, ParsedExport, Progress } from "./types";
+import { listKeyOf, mergeInto, parseFollowHtml, parseFollowJson } from "./follow";
+import { interactionKindOf, parseInteractionHtml, parseInteractionJson, summarizeInteractions } from "./interactions";
+import { conversationIdOf, parseMessageHtml, parseMessageJson, summarizeMessages, type RawConversation } from "./messages";
+import { ownerFromHeader } from "./html";
 
-/** Dosya adı (uzantısız) → liste eşlemesi. */
-const FILE_RULES: Array<[RegExp, ListKey]> = [
-  [/^followers(_\d+)?$/, "followers"],
-  [/^following$/, "following"],
-  [/^pending_follow_requests$/, "pending"],
-  [/^recent_follow_requests$/, "recentRequests"],
-  [/^recently_unfollowed_(profiles|accounts)$/, "recentlyUnfollowed"],
-  [/^removed_suggestions$/, "removedSuggestions"],
-  [/^close_friends$/, "closeFriends"],
-  [/^blocked_(profiles|accounts)$/, "blocked"],
-  [/^restricted_(profiles|accounts)$/, "restricted"],
-  [/^hide_story_from$/, "hideStoryFrom"],
-];
+// Web Worker kullanma: her şey ana iş parçacığında, ek kaynak yüklemeden (CSP dostu).
+configure({ useWebWorkers: false });
 
-const RESERVED = new Set([
-  "accounts", "explore", "p", "reel", "reels", "stories", "direct", "about", "legal", "developer",
-  "web", "_u", "_n", "tv", "challenge", "privacy", "help",
-]);
+export type FileTask =
+  | { type: "list"; app: "instagram" | "threads"; key: ListKey }
+  | { type: "interaction"; kind: InteractionKind }
+  | { type: "message"; conversation: string };
 
-const USERNAME_RE = /^[A-Za-z0-9._]{1,30}$/;
-const HREF_RE = /instagram\.com\/(?:_u\/|_n\/)?([A-Za-z0-9._]{1,30})\/?(?:[?#]|$)/i;
+/** Bir dosyanın ne olduğuna yolundan karar verir; ilgisizse undefined (medya vb. hiç açılmaz). */
+export function classify(path: string): FileTask | undefined {
+  const p = path.replace(/\\/g, "/");
+  const lower = p.toLowerCase();
+  if (!/\.(html?|json)$/.test(lower)) return undefined;
 
+  const conversation = conversationIdOf(p);
+  if (conversation) return { type: "message", conversation };
+
+  const base = (lower.split("/").pop() ?? "").replace(/\.(html?|json)$/, "");
+  const key = listKeyOf(base);
+  if (key) {
+    if (/(^|\/)threads\//.test(lower)) {
+      return ["followers", "following", "recentlyUnfollowed", "receivedRequests", "pending"].includes(key)
+        ? { type: "list", app: "threads", key }
+        : undefined;
+    }
+    return { type: "list", app: "instagram", key };
+  }
+  const kind = interactionKindOf(lower);
+  if (kind) return { type: "interaction", kind };
+  return undefined;
+}
+
+/** Geriye dönük uyumluluk ve testler için: yalnızca Instagram takip listeleri. */
 export function classifyFile(path: string): ListKey | undefined {
-  const base = path.split(/[\\/]/).pop() ?? "";
-  const m = base.match(/^(.+)\.(html?|json)$/i);
-  if (!m) return undefined;
-  const name = m[1].toLowerCase();
-  return FILE_RULES.find(([re]) => re.test(name))?.[1];
+  const t = classify(path);
+  return t?.type === "list" && t.app === "instagram" ? t.key : undefined;
 }
 
-export function usernameFromHref(href: string): string | undefined {
-  const m = href.match(HREF_RE);
-  if (!m) return undefined;
-  const u = m[1];
-  return RESERVED.has(u.toLowerCase()) ? undefined : u;
-}
+interface InputFile { path: string; task: FileTask; size: number; read: () => Promise<string> }
 
-function profileUrl(username: string) {
-  return `https://www.instagram.com/${encodeURIComponent(username)}/`;
-}
-
-// ---------------------------------------------------------------- HTML
-
-/** Instagram HTML dosyasından hesapları çıkarır (eski ve yeni şablonlar). */
-export function parseHtml(html: string): Account[] {
-  const doc = new DOMParser().parseFromString(html, "text/html");
-  const anchors = Array.from(doc.querySelectorAll<HTMLAnchorElement>("a[href]")).filter((a) =>
-    usernameFromHref(a.getAttribute("href") ?? ""),
-  );
-  const isProfileLink = (el: Element) =>
-    el.tagName === "A" && !!usernameFromHref(el.getAttribute("href") ?? "");
-  const countLinks = (el: Element) =>
-    Array.from(el.querySelectorAll("a[href]")).filter(isProfileLink).length;
-
-  const out: Account[] = [];
-  for (const a of anchors) {
-    const href = a.getAttribute("href")!;
-    const fromHref = usernameFromHref(href)!;
-    const text = (a.textContent ?? "").trim();
-    const username = USERNAME_RE.test(text) ? text : fromHref;
-
-    // Tek bir profil bağlantısı içeren en geniş ataya kadar çık: kaydın kapsayıcısı.
-    let box: Element = a;
-    while (box.parentElement && box.parentElement !== doc.body && countLinks(box.parentElement) === 1) {
-      box = box.parentElement;
-    }
-
-    let dateText: string | undefined;
-    for (const el of Array.from(box.querySelectorAll("*"))) {
-      if (el.children.length) continue;
-      const t = (el.textContent ?? "").trim();
-      if (!t || t === username || t === text) continue;
-      if (/\d{4}/.test(t) && /\d/.test(t)) {
-        dateText = t;
-        break;
-      }
-    }
-    out.push({
-      username,
-      href: profileUrl(username),
-      dateText,
-      timestamp: dateText ? parseExportDate(dateText) : undefined,
-    });
-  }
-  return out;
-}
-
-// ---------------------------------------------------------------- JSON
-
-interface StringListItem { href?: string; value?: string; timestamp?: number }
-interface RelItem { title?: string; string_list_data?: StringListItem[] }
-
-/** Instagram JSON dosyasından hesapları çıkarır; yapı ne olursa olsun string_list_data arar. */
-export function parseJson(text: string): Account[] {
-  const data: unknown = JSON.parse(text);
-  const out: Account[] = [];
-  const walk = (node: unknown) => {
-    if (Array.isArray(node)) return node.forEach(walk);
-    if (!node || typeof node !== "object") return;
-    const rel = node as RelItem;
-    if (Array.isArray(rel.string_list_data)) {
-      for (const s of rel.string_list_data) {
-        const username =
-          (s.value && USERNAME_RE.test(s.value) ? s.value : undefined) ??
-          (rel.title && USERNAME_RE.test(rel.title) ? rel.title : undefined) ??
-          (s.href ? usernameFromHref(s.href) : undefined);
-        if (!username) continue;
-        out.push({
-          username,
-          href: profileUrl(username),
-          timestamp: s.timestamp ? s.timestamp * 1000 : undefined,
-        });
-      }
-      return;
-    }
-    Object.values(node).forEach(walk);
-  };
-  walk(data);
-  return out;
-}
-
-// ---------------------------------------------------------------- birleştirme
-
-function merge(lists: Lists, key: ListKey, accounts: Account[]) {
-  const map = new Map((lists[key] ?? []).map((a) => [a.username.toLowerCase(), a]));
-  for (const a of accounts) {
-    const k = a.username.toLowerCase();
-    const prev = map.get(k);
-    if (!prev || (!prev.timestamp && a.timestamp)) map.set(k, a);
-  }
-  lists[key] = Array.from(map.values());
-}
-
-interface InputFile { path: string; read: () => Promise<string> }
-
-async function collect(files: File[]): Promise<InputFile[]> {
-  const result: InputFile[] = [];
+/**
+ * Yalnızca gereken dosyaları toplar. ZIP'in tamamı belleğe alınmaz:
+ * zip.js içindekiler listesini okur, sadece ilgili girişleri açar (fotoğraf/video hiç okunmaz).
+ */
+async function collect(files: File[]) {
+  const inputs: InputFile[] = [];
+  const readers: ZipReader<unknown>[] = [];
   for (const f of files) {
     const path = (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name;
     if (/\.zip$/i.test(f.name)) {
-      const zip = await JSZip.loadAsync(f);
-      zip.forEach((p, entry) => {
-        if (!entry.dir) result.push({ path: p, read: () => entry.async("string") });
-      });
+      const reader = new ZipReader(new BlobReader(f));
+      readers.push(reader);
+      for (const entry of await reader.getEntries()) {
+        if (entry.directory || !("getData" in entry)) continue;
+        const task = classify(entry.filename);
+        if (task) {
+          inputs.push({
+            path: entry.filename,
+            task,
+            size: entry.uncompressedSize,
+            read: () => entry.getData(new TextWriter()),
+          });
+        }
+      }
     } else {
-      result.push({ path, read: () => f.text() });
+      const task = classify(path);
+      if (task) inputs.push({ path, task, size: f.size, read: () => f.text() });
     }
   }
-  return result;
+  return { inputs, close: async () => void (await Promise.all(readers.map((r) => r.close()))) };
 }
 
+const LABELS: Record<FileTask["type"], string> = {
+  list: "Takip listeleri",
+  interaction: "Beğeni ve yorumlar",
+  message: "Mesaj istatistikleri",
+};
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
 /** Seçilen ZIP / HTML / JSON dosyalarını tamamen tarayıcıda işler. */
-export async function parseFiles(files: File[]): Promise<ParsedExport> {
+export async function parseFiles(files: File[], onProgress?: Progress): Promise<ParsedExport> {
   const lists: Lists = {};
+  const threads: Lists = {};
+  const events: InteractionEvent[] = [];
+  const convs = new Map<string, RawConversation>();
   const used: string[] = [];
   let skipped = 0;
+  let owner: string | undefined;
 
-  for (const f of await collect(files)) {
-    const key = classifyFile(f.path);
-    if (!key) continue;
-    try {
-      const content = await f.read();
-      const accounts = /\.json$/i.test(f.path) ? parseJson(content) : parseHtml(content);
-      merge(lists, key, accounts);
-      used.push(f.path);
-    } catch {
-      skipped++;
+  const { inputs, close } = await collect(files);
+  // Önce takip listeleri: en önemlisi ve en hızlısı.
+  const order: Record<FileTask["type"], number> = { list: 0, interaction: 1, message: 2 };
+  inputs.sort((a, b) => order[a.task.type] - order[b.task.type]);
+  const totalBytes = inputs.reduce((s, f) => s + f.size, 0) || 1;
+  let doneBytes = 0;
+
+  try {
+    for (const f of inputs) {
+      onProgress?.(LABELS[f.task.type], doneBytes, totalBytes);
+      await tick();
+      try {
+        const content = await f.read();
+        const json = /\.json$/i.test(f.path);
+        const t = f.task;
+        if (!owner && !json) owner = ownerFromHeader(content);
+        if (t.type === "list") {
+          const target = t.app === "threads" ? threads : lists;
+          const isThreads = t.app === "threads";
+          mergeInto(target, t.key, json ? parseFollowJson(content, isThreads) : parseFollowHtml(content, isThreads));
+        } else if (t.type === "interaction") {
+          events.push(...(json ? parseInteractionJson(content, t.kind) : parseInteractionHtml(content, t.kind)));
+        } else {
+          const c = convs.get(t.conversation) ?? { id: t.conversation, participants: new Set<string>(), messages: [] };
+          if (json) {
+            const r = parseMessageJson(content);
+            c.title ??= r.title;
+            r.participants.forEach((p) => c.participants.add(p));
+            c.messages.push(...r.messages);
+          } else {
+            const r = parseMessageHtml(content);
+            c.title ??= r.title;
+            c.messages.push(...r.messages);
+          }
+          convs.set(t.conversation, c);
+        }
+        used.push(f.path);
+      } catch {
+        skipped++;
+      }
+      doneBytes += f.size;
     }
+  } finally {
+    await close();
   }
-  return { lists, files: used, skipped };
+  onProgress?.("Hazırlanıyor", totalBytes, totalBytes);
+
+  return {
+    owner,
+    lists,
+    threads,
+    interactions: summarizeInteractions(events),
+    messages: summarizeMessages([...convs.values()]),
+    files: used,
+    skipped,
+  };
 }

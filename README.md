@@ -6,17 +6,33 @@ Instagram'dan indirdiğin veri dosyasını (ZIP) yükle; **takipçilerini, takip
 
 ## Özellikler
 
-- ZIP, açılmış klasör veya tek tek `.html` / `.json` dosyası yükleme (sürükle-bırak destekli)
-- Instagram'ın **HTML ve JSON** dışa aktarım biçimleri, eski ve yeni şablonlar, Türkçe/İngilizce tarihler
+**Takip**
 - Geri takip etmeyenler · Hayranların · Karşılıklı · Takipçiler · Takip edilenler
-- Varsa ek listeler: bekleyen istekler, yakın arkadaşlar, engellenenler, kısıtlananlar, yakında takipten çıktıkların…
-- **Eski bir yedekle karşılaştırma:** seni takipten çıkanlar, yeni takipçiler, senin takipten çıktıkların
-- Arama, sıralama (tarih / alfabetik), panoya kopyalama, CSV indirme
-- Açık / koyu tema, mobil uyumlu
+- Bekleyen/gelen istekler, engellenenler, kaldırılan öneriler, yakında takipten çıktıkların…
+- Her hesabın yanında seninle olan etkileşim sayısı; "en çok etkileşim" sıralaması
+- **Eski bir yedekle karşılaştırma:** seni takipten çıkanlar, yeni takipçiler
+
+**Etkileşim**
+- Gönderi/hikâye beğenileri, yorumlar, hikâye tepkileri ve izlemeleri; aylık grafik
+- En çok etkileştiğin hesaplar (türe göre filtrelenebilir)
+- **Tek taraflı ilgi:** etkileştiğin ama seni takip etmeyenler
+- **Hiç etkileşmediklerin:** takip ettiğin ama hiç etkileşime girmediğin hesaplar
+
+**Mesajlar** *(mesaj içerikleri okunmaz; yalnızca gönderen ve zaman sayılır)*
+- Toplam/gönderilen/alınan, aylık grafik, günün saatleri, haftanın günleri
+- En çok yazıştığın kişiler ve konuşmadaki payın
+
+**Threads**
+- Threads takipçi/takip listeleri ayrı sekmede
+
+**Genel**
+- ZIP, klasör ya da tek tek HTML/JSON; HTML ve JSON biçimleri, Türkçe/İngilizce dışa aktarımlar
+- ZIP'in tamamı belleğe alınmaz (zip.js); medya hiç açılmaz. 400 MB'lık bir dışa aktarım ~5 sn
+- Arama, sıralama, kopyalama, CSV; açık/koyu tema; mobil uyumlu
 
 ## Gizlilik nasıl garanti ediliyor?
 
-- ZIP, [JSZip](https://stuk.github.io/jszip/) ile tarayıcıda açılır; HTML'ler tarayıcının `DOMParser`'ı ile ayrıştırılır.
+- ZIP, [zip.js](https://gildas-lormeau.github.io/zip.js/) ile tarayıcıda açılır; HTML'ler tarayıcının `DOMParser`'ı ile ayrıştırılır.
 - Docker imajındaki nginx, `Content-Security-Policy: connect-src 'none'` başlığı gönderir: sayfa **hiçbir sunucuya** (kendi sunucusu dahil) `fetch`/XHR isteği atamaz.
 - nginx erişim günlüğü kapalıdır, istek gövdesi 1 KB ile sınırlıdır; sunucu yalnızca statik dosya servis eder.
 - `localStorage`'da sadece tema tercihi tutulur.
@@ -56,7 +72,11 @@ npm run build    # dist/ — herhangi bir statik barındırmaya koyulabilir
 
 ## Teknolojiler
 
-TypeScript · React · Vite · Tailwind CSS v4 · daisyUI 5 · JSZip · lucide-react · nginx
+TypeScript · React · Vite · Tailwind CSS v4 · shadcn/ui (Radix) · Recharts · zip.js · lucide-react · nginx
+
+## Neden kullanıcı adıyla çalışmıyor?
+
+Instagram takipçi listelerini giriş yapmadan göstermez. Otomatik çekmek ya şifre ister ya da Instagram kurallarına aykırı bir kazıma sunucusu; ikisi de hesabı riske atar ve veriyi üçüncü bir sunucuya taşır. Resmî dışa aktarım hem doğru hem güvenli.
 
 ## Lisans
 
