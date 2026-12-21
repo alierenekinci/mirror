@@ -48,7 +48,7 @@ export default function Header({ onHome }: { onHome?: () => void }) {
           <ShieldCheck className="size-4 text-success" /> Cihazında işlenir
         </span>
         <Button variant="ghost" size="icon-sm" asChild>
-          <a href="https://github.com/alierenekinci/insta-takip" target="_blank" rel="noreferrer noopener" aria-label="GitHub">
+          <a href="https://github.com/alierenekinci/instaa" target="_blank" rel="noreferrer noopener" aria-label="GitHub">
             <GithubIcon />
           </a>
         </Button>
