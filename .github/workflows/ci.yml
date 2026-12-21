@@ -23,10 +23,10 @@ jobs:
     needs: build
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t insta-takip .
+      - run: docker build -t instaa .
       - name: Smoke test
         run: |
-          docker run -d --name it -p 8080:80 insta-takip
+          docker run -d --name it -p 8080:80 instaa
           sleep 3
-          curl -fsS http://localhost:8080/ | grep -q "InstaTakip"
+          curl -fsS http://localhost:8080/ | grep -q "instaa"
           curl -fsSI http://localhost:8080/ | grep -qi "connect-src 'none'"

@@ -1,7 +1,7 @@
 services:
-  insta-takip:
+  instaa:
     build: .
-    image: insta-takip:latest
+    image: instaa:latest
     ports:
       - "8080:80"
     read_only: true

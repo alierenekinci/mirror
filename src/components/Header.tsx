@@ -36,9 +36,9 @@ export default function Header({ onHome }: { onHome?: () => void }) {
   return (
     <header className="sticky top-0 z-40 border-b border-border/60 bg-background/75 backdrop-blur-xl backdrop-saturate-150">
       <div className="mx-auto flex h-14 max-w-5xl items-center gap-2 px-5">
-        <button onClick={onHome} className="flex items-center gap-2 text-[15px] font-semibold tracking-tight">
-          <img src="/favicon.svg" alt="" className="size-6" />
-          InstaTakip
+        <button onClick={onHome} className="flex items-center gap-2 text-[17px] font-semibold tracking-[-0.02em]" aria-label="instaa ana sayfa">
+          <img src="/favicon.svg" alt="" className="size-7" />
+          instaa
         </button>
         <div className="flex-1" />
         <span

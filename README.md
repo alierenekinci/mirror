@@ -1,4 +1,4 @@
-# InstaTakip
+# instaa
 
 Instagram'dan indirdiğin veri dosyasını (ZIP) yükle; **takipçilerini, takip ettiklerini, seni geri takip etmeyenleri, hayranlarını ve karşılıklı takipleri** anında gör.
 
@@ -57,8 +57,8 @@ docker compose up -d --build
 veya
 
 ```bash
-docker build -t insta-takip .
-docker run -d -p 8080:80 insta-takip
+docker build -t instaa .
+docker run -d -p 8080:80 instaa
 ```
 
 ### Geliştirme
